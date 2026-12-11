@@ -46,6 +46,28 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  if (req.method === "GET" && req.url === "/install") {
+    const p = path.join(__dirname, "..", "..", "web", "install.html");
+    fs.readFile(p, (err, buf) => {
+      if (err) { res.writeHead(404); return res.end("not found"); }
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "x-content-type-options": "nosniff" });
+      res.end(buf);
+    });
+    return;
+  }
+  if (req.method === "GET" && req.url === "/downloads/connect-agent.sh") {
+    const p = path.join(__dirname, "..", "..", "scripts", "connect-agent.sh");
+    fs.readFile(p, (err, buf) => {
+      if (err) { res.writeHead(404); return res.end("not found"); }
+      res.writeHead(200, {
+        "content-type": "text/x-shellscript; charset=utf-8",
+        "content-disposition": 'attachment; filename="connect-agent.sh"',
+        "x-content-type-options": "nosniff",
+      });
+      res.end(buf);
+    });
+    return;
+  }
   if (req.method === "GET" && req.url === "/api/sessions") {
     if (TOKEN && req.headers["x-relay-token"] !== TOKEN) { res.writeHead(401); return res.end("unauthorized"); }
     const list = [...sessions.entries()].map(([id, s]) => sessionSummary(id, s));
