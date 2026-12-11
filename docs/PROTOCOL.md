@@ -46,7 +46,7 @@ All messages are JSON objects with a `type` field.
 - `write_file`: ALWAYS requires `confirmed:true`. Agent creates `.rsb-backups/<name>.<ts>.bak` before overwrite.
 - `run_command`: if command matches destructive heuristics (del/remove/stop-service/reg/taskkill/shutdown/format/redirection/write/set-content/move/copy/...) OR `destructive:true`, requires `confirmed:true`.
 - Read/list/process/system_info are read-only (no confirmation).
-- Relay also rejects destructive unconfirmed `command_request` (defense in depth).
+- Relay rejects requests explicitly marked destructive and all unconfirmed `write_file` requests. The agent independently applies its command heuristic before execution.
 
 ## Errors
 `{ "type":"error", "error":"confirmation_required|agent_offline|...", "id":"..." }`

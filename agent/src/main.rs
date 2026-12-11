@@ -39,25 +39,30 @@ struct CommandResult {
 fn ts() -> String { Utc::now().to_rfc3339() }
 
 fn is_destructive_command(cmd: &str) -> bool {
-    let s = cmd.to_lowercase();
+    let raw = cmd.to_lowercase();
+    let s = format!(" {} ", raw.replace('\t', " "));
+    // file redirection/overwrite is state-changing
+    if raw.contains(">>") || raw.contains(" >") { return true; }
     let pats = [
-        "del ", "del.exe", "erase ", "remove-item", " rm ", "rmdir", " rd ",
+        " remove-item", "remove-item ", " del ", " erase ", " rm ", " rmdir ", " rd ", " del /", " del \\",
         "format-volume", "clear-disk", "initialize-disk",
         "reg add", "reg delete", "reg import", "regedit",
-        "stop-service", "restart-service", "set-service", "sc stop", "sc delete", "sc config",
+        "stop-service", "restart-service", "start-service", "set-service",
+        "sc stop", "sc delete", "sc config",
         "taskkill", "stop-process", "shutdown", "restart-computer", "stop-computer",
         "diskpart", "bcdedit",
-        "disable-", "enable-", "new-localuser", "remove-localuser", "set-localuser",
-        "net user", "net localgroup", "net share", "icacls", "takeown", "attrib ",
-        "set-content", "out-file", "add-content", "clear-content", "set-itemproperty", "new-itemproperty",
-        "move-item", "copy-item", "rename-item", " ren ", "new-item", "mkdir", " md ",
+        "new-localuser", "remove-localuser", "set-localuser", "disable-localuser", "enable-localuser",
+        "net user ", "net localgroup ", "net share ",
+        "icacls ", "takeown ", "cacls ",
+        "set-content", " out-file", "add-content", "clear-content", "set-itemproperty", "new-itemproperty", "remove-itemproperty",
+        "move-item", "copy-item", "rename-item", "rename-computer",
+        "new-item", "mkdir", " md ", " ni ",
         "remove-partition", "remove-physicaldisk",
+        "schtasks /delete", "schtasks /change", "schtasks /create",
     ];
     if pats.iter().any(|p| s.contains(p)) { return true; }
-    // '>' redirection is destructive, but avoid flagging common harmless cases badly? keep simple:
-    if s.contains(" >") || s.contains(">>") { return true; }
-    // format X: (drive format) is destructive
-    if s.contains("format ") && s.chars().any(|c| c == ':') { return true; }
+    // drive format like: format c:
+    if s.contains(" format ") && raw.contains(':') { return true; }
     false
 }
 
@@ -235,6 +240,7 @@ fn main() {
                                     Err(e) => { let err = json!({"type":"error","error":format!("bad request: {}", e),"ts":ts()}); let _ = socket.send(Message::Text(err.to_string())); }
                                 }
                             }
+
                         }
                         Ok(Message::Ping(p)) => { let _ = socket.send(Message::Pong(p)); }
                         Ok(Message::Close(_)) => { eprintln!("[rsb-agent] server closed"); break; }
@@ -242,11 +248,39 @@ fn main() {
                         Err(e) => { eprintln!("[rsb-agent] read error: {}", e); break; }
                     }
                 }
+
             }
             Err(e) => { eprintln!("[rsb-agent] connect failed: {}", e); }
         }
         eprintln!("[rsb-agent] reconnecting in 5s...");
         thread::sleep(Duration::from_secs(5));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_destructive_command;
+
+    #[test]
+    fn detects_common_delete_commands() {
+        for command in [
+            "del C:\\temp\\file.txt",
+            "erase C:\\temp\\file.txt",
+            "rm C:\\temp\\file.txt",
+            "Remove-Item C:\\temp\\file.txt",
+        ] {
+            assert!(is_destructive_command(command), "not detected: {command}");
+        }
+    }
+
+    #[test]
+    fn allows_read_only_and_output_commands() {
+        for command in [
+            "Get-Service | Select-Object -First 10",
+            "Write-Output 'service is ready'",
+        ] {
+            assert!(!is_destructive_command(command), "incorrectly detected: {command}");
+        }
     }
 }
 
