@@ -2,7 +2,6 @@
   - type: web
     name: rsb-relay
     runtime: node
-    rootDir: remote_support_bridge
     buildCommand: npm install --prefix relay && npm install --prefix bridge
     startCommand: npm start --prefix relay
     plan: starter
