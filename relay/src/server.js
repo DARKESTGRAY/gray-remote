@@ -11,6 +11,11 @@ const TOKEN = process.env.RELAY_TOKEN || ""; // optional shared secret for contr
 
 // sessionId -> { agent: ws|null, controllers: Set<ws>, meta: {}, createdAt }
 const sessions = new Map();
+const lobbies = new Set(); // controllers connected without a session (dashboard lobby)
+
+function broadcastLobbies(obj) {
+  for (const c of lobbies) send(c, obj);
+}
 
 function sid() { return crypto.randomBytes(4).toString("hex"); } // ephemeral pairing code
 function now() { return new Date().toISOString(); }
@@ -75,16 +80,33 @@ wss.on("connection", (ws) => {
     session.agent = ws;
     ws._sessionId = sessionId;
     send(ws, { type: "registered", sessionId, ts: now() });
-    broadcastControllers(session, { type: "agent_status", sessionId, status: "online", meta: session.meta, ts: now() });
+    const onlineMsg = { type: "agent_status", sessionId, status: "online", meta: session.meta, ts: now() };
+    broadcastControllers(session, onlineMsg);
+    broadcastLobbies(onlineMsg);
     console.log(`[agent] online session=${sessionId}`);
   } else {
-    // controller must specify session
-    if (!sessionId) { send(ws, { type: "error", error: "session required" }); ws.close(); return; }
+    // controller can attach without a session: lobby sees all agents + status updates
+    if (!sessionId) {
+      ws._sessionId = null;
+      ws._lobby = true;
+      lobbies.add(ws);
+      send(ws, { type: "lobby_joined", sessions: [...sessions.entries()].map(([id, ss]) => sessionSummary(id, ss)), ts: now() });
+      console.log('[ctrl] joined lobby');
+      ws.on('message', (buf) => {
+        const msg = safeJson(buf.toString());
+        if (!msg) return;
+        if (msg.type === 'list_sessions') {
+          send(ws, { type: 'sessions', sessions: [...sessions.entries()].map(([id, ss]) => sessionSummary(id, ss)), ts: now() });
+        }
+      });
+      ws.on('close', () => { lobbies.delete(ws); console.log('[ctrl] left lobby'); });
+      return;
+    }
     session = ensureSession(sessionId);
     session.controllers.add(ws);
     ws._sessionId = sessionId;
     send(ws, { type: "controller_joined", sessionId, agentOnline: !!(session.agent && session.agent.readyState === WebSocket.OPEN), meta: session.meta, ts: now() });
-    console.log(`[ctrl] joined session=${sessionId}`);
+    console.log([ctrl] joined session=);
   }
 
   ws.on("message", (buf) => {
@@ -131,7 +153,9 @@ wss.on("connection", (ws) => {
     if (!s) return;
     if (role === "agent" && s.agent === ws) {
       s.agent = null;
-      broadcastControllers(s, { type: "agent_status", sessionId: ws._sessionId, status: "offline", ts: now() });
+      const offMsg = { type: "agent_status", sessionId: ws._sessionId, status: "offline", ts: now() };
+      broadcastControllers(s, offMsg);
+      broadcastLobbies(offMsg);
       console.log(`[agent] offline session=${ws._sessionId}`);
     } else if (role === "controller") {
       s.controllers.delete(ws);
@@ -147,5 +171,7 @@ server.listen(PORT, () => {
   console.log(`ws agent:      ws://localhost:${PORT}/ws?role=agent&session=<optional>`);
   console.log(`ws controller: ws://localhost:${PORT}/ws?role=controller&session=<id>${TOKEN?"&token=***":""}`);
 });
+
+
 
 

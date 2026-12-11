@@ -172,6 +172,13 @@ fn handle(req: CommandRequest) -> CommandResult {
     }
 }
 
+fn slug(s: &str) -> String {
+    let mut out: String = s.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+    while out.contains("--") { out = out.replace("--", "-"); }
+    let t = out.trim_matches('-').to_string();
+    t.chars().take(32).collect()
+}
+
 fn main() {
     let mut server = std::env::var("RSB_SERVER").unwrap_or_else(|_| "ws://127.0.0.1:8787/ws".into());
     let mut session = std::env::var("RSB_SESSION").unwrap_or_default();
@@ -184,6 +191,12 @@ fn main() {
             "--name" => name = args.next().unwrap_or(name),
             _ => {}
         }
+    }
+    if session.is_empty() {
+        let host = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "agent".into());
+        let user = std::env::var("USERNAME").unwrap_or_else(|_| "user".into());
+        session = format!("{}-{}", slug(&host), slug(&user));
+        if session == "-" || session.is_empty() { session = "agent".into(); }
     }
     loop {
         let mut u = Url::parse(&server).expect("invalid --server url");
@@ -226,3 +239,4 @@ fn main() {
         thread::sleep(Duration::from_secs(5));
     }
 }
+
