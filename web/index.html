@@ -1,0 +1,178 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Remote Support Bridge</title>
+  <style>
+    :root { --bg:#f6f7f8; --fg:#1a1d21; --muted:#6b7280; --line:#d7dbe0; --ok:#1f8f4e; --bad:#c0392b; --warn:#b7791f; --mono: ui-monospace, SFMono-Regular, Consolas, monospace; }
+    *{box-sizing:border-box} body{margin:0;font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--fg)}
+    header{padding:12px 16px;border-bottom:1px solid var(--line);background:#fff;display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+    header h1{font-size:15px;margin:0;font-weight:600} header .sub{color:var(--muted);font-size:12px}
+    main{display:grid;grid-template-columns:280px 1fr;min-height:calc(100vh - 46px)}
+    aside{border-right:1px solid var(--line);background:#fff;padding:12px}
+    section{padding:12px}
+    .label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:10px 0 4px}
+    input,select,button,textarea{font:inherit;color:inherit}
+    input,select,textarea{width:100%;padding:7px 8px;border:1px solid var(--line);background:#fff;border-radius:3px}
+    button{padding:7px 10px;border:1px solid #9aa3ad;background:#f2f4f6;border-radius:3px;cursor:pointer}
+    button.primary{background:#1f2933;color:#fff;border-color:#1f2933}
+    button:disabled{opacity:.5;cursor:default}
+    .row{display:flex;gap:8px}.row>*{flex:1}
+    .status{display:inline-block;width:8px;height:8px;border-radius:50%;background:#aaa;margin-right:6px;vertical-align:middle}
+    .status.on{background:var(--ok)} .status.off{background:var(--bad)}
+    #log{height:52vh;overflow:auto;background:#fbfbfc;border:1px solid var(--line);padding:8px;font:12px/1.45 var(--mono);white-space:pre-wrap}
+    .entry{margin-bottom:8px;padding-bottom:8px;border-bottom:1px dashed #e3e5e8}
+    .meta{color:var(--muted);font-size:11px}
+    .err{color:var(--bad)} .ok{color:var(--ok)} .warn{color:var(--warn)}
+    .pill{display:inline-block;padding:1px 6px;border:1px solid var(--line);border-radius:3px;font-size:11px;color:var(--muted);background:#fafafa}
+    #sessions{font:12px var(--mono);color:var(--muted);min-height:18px}
+    .small{font-size:12px;color:var(--muted)}
+  </style>
+</head>
+<body>
+<header>
+  <h1>Remote Support Bridge</h1>
+  <span class="sub">Phase 1 MVP — outbound agent / relay / control</span>
+  <span id="conn" class="sub" style="margin-left:auto"><span class="status off" id="connDot"></span><span id="connText">disconnected</span></span>
+</header>
+<main>
+  <aside>
+    <div class="label">Relay WebSocket URL</div>
+    <input id="relayUrl" value="" />
+    <div class="label">Session code</div>
+    <input id="session" placeholder="e.g. a1b2c3d4" />
+    <div class="label">Relay token (optional)</div>
+    <input id="token" placeholder="RELAY_TOKEN" />
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="btnConnect">Connect</button>
+      <button id="btnDisconnect">Disconnect</button>
+    </div>
+    <div class="label">Known sessions</div>
+    <div id="sessions">none</div>
+    <button id="btnRefresh" style="margin-top:8px;width:100%">Refresh sessions</button>
+    <p class="small" style="margin-top:14px">Destructive commands require confirmation. The agent creates a backup before file overwrites.</p>
+  </aside>
+  <section>
+    <div class="row">
+      <div style="flex:0 0 160px">
+        <div class="label">Action</div>
+        <select id="action">
+          <option value="run_command">run_command</option>
+          <option value="list_files">list_files</option>
+          <option value="read_file">read_file</option>
+          <option value="write_file">write_file</option>
+          <option value="check_processes">check_processes</option>
+          <option value="system_info">system_info</option>
+        </select>
+      </div>
+      <div style="flex:0 0 130px">
+        <div class="label">Shell</div>
+        <select id="shell"><option value="powershell">powershell</option><option value="cmd">cmd</option></select>
+      </div>
+      <div style="flex:1">
+        <div class="label">Command / Path / Query</div>
+        <input id="input" placeholder="command, or path, or process name" />
+      </div>
+    </div>
+    <div class="label">Content (write_file only)</div>
+    <textarea id="content" rows="3" placeholder="file content for write_file"></textarea>
+    <div class="row" style="margin-top:8px;align-items:center">
+      <label style="flex:0 0 auto;font-size:12px;color:var(--muted)"><input type="checkbox" id="confirm" style="width:auto;vertical-align:middle" /> confirm destructive action</label>
+      <div style="flex:1"></div>
+      <button class="primary" id="btnSend">Send</button>
+      <button id="btnClear">Clear log</button>
+    </div>
+    <div class="label">Output</div>
+    <div id="log"></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const logEl = $("log");
+let ws = null;
+function log(kind, msg, obj) {
+  const d = document.createElement("div"); d.className = "entry";
+  const meta = document.createElement("div"); meta.className = "meta";
+  meta.textContent = `[${new Date().toLocaleTimeString()}] ${kind}`;
+  const body = document.createElement("div"); body.className = kind === "error" ? "err" : kind === "ok" ? "ok" : kind === "warn" ? "warn" : "";
+  body.textContent = msg + (obj !== undefined ? "\n" + (typeof obj === "string" ? obj : JSON.stringify(obj, null, 2)) : "");
+  d.append(meta, body); logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight;
+}
+function setConn(on, text) { $("connDot").className = "status " + (on ? "on" : "off"); $("connText").textContent = text; }
+function relayHttpBase() { return $("relayUrl").value.replace(/^ws/, "http").replace(/\/ws.*$/, ""); }
+$("relayUrl").value = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws";
+
+$("btnConnect").onclick = () => {
+  if (ws) ws.close();
+  const session = $("session").value.trim();
+  const token = $("token").value.trim();
+  if (!session) return log("error", "session code required");
+  const base = $("relayUrl").value.trim();
+  const sep = base.includes("?") ? "&" : "?";
+  const url = base + sep + "role=controller&session=" + encodeURIComponent(session) + (token ? "&token=" + encodeURIComponent(token) : "");
+  log("info", "connecting " + url.replace(/token=[^&]+/, "token=***"));
+  ws = new WebSocket(url);
+  ws.onopen = () => { setConn(true, "connected"); log("ok", "controller connected"); };
+  ws.onclose = () => { setConn(false, "disconnected"); log("warn", "disconnected"); ws = null; };
+  ws.onerror = () => log("error", "websocket error");
+  ws.onmessage = (e) => {
+    let msg; try { msg = JSON.parse(e.data); } catch { return log("info", e.data); }
+    const t = msg.type || "message";
+    if (t === "command_result") {
+      const r = msg.result || {};
+      const out = (r.stdout || "") + (r.stderr ? "\n[stderr]\n" + r.stderr : "");
+      log(r.exitCode === 0 || r.ok ? "ok" : "warn", `result ${msg.id || ""} (${msg.action || ""}) exit=${r.exitCode ?? ""}`, out || msg.result);
+    } else if (t === "error") {
+      log("error", msg.error || "error", msg);
+    } else if (t === "agent_status") {
+      log("info", `agent ${msg.status} session=${msg.sessionId}`, msg.meta || {});
+    } else {
+      log("info", t, msg);
+    }
+  };
+};
+$("btnDisconnect").onclick = () => { if (ws) ws.close(); };
+$("btnClear").onclick = () => { logEl.innerHTML = ""; };
+
+$("btnSend").onclick = () => {
+  if (!ws || ws.readyState !== 1) return log("error", "not connected");
+  const action = $("action").value;
+  const input = $("input").value;
+  const content = $("content").value;
+  const shell = $("shell").value;
+  const confirmed = $("confirm").checked;
+  const id = "c-" + Math.random().toString(16).slice(2, 10);
+  const msg = { type: "command_request", id, action, confirmed };
+  if (action === "run_command") { msg.command = input; msg.shell = shell; msg.destructive = isDestructive(input); }
+  else if (action === "list_files") { msg.path = input || "."; }
+  else if (action === "read_file") { msg.path = input; }
+  else if (action === "write_file") { msg.path = input; msg.content = content; msg.destructive = true; }
+  else if (action === "check_processes") { msg.query = input; }
+  else if (action === "system_info") {}
+  if (msg.destructive && !confirmed) log("warn", "destructive action - tick 'confirm destructive action' to proceed (agent/relay will also enforce)");
+  ws.send(JSON.stringify(msg));
+  log("info", `sent ${action} ${id}`, msg);
+  $("confirm").checked = false;
+};
+
+function isDestructive(cmd) {
+  const s = (cmd || "").toLowerCase();
+  const pats = [" del ", "del ", "erase ", "remove-item", "rm ", "rmdir", "rd ", "format", "reg ", "regedit",
+    "stop-service", "restart-service", "set-service", "sc stop", "sc delete", "taskkill", "shutdown", "reboot",
+    "diskpart", "bcdedit", "schtasks /delete", "net user", "net localgroup", "icacls", "takeown", "attrib ",
+    ">", "out-file", "set-content", "add-content", "move-item", "copy-item", "ren ", "rename-item"];
+  return pats.some(p => s.includes(p));
+}
+
+$("btnRefresh").onclick = async () => {
+  try {
+    const headers = {}; const t = $("token").value.trim(); if (t) headers["x-relay-token"] = t;
+    const res = await fetch(relayHttpBase() + "/api/sessions", { headers });
+    const data = await res.json();
+    $("sessions").textContent = data.length ? data.map(s => `${s.sessionId} agent=${s.agentConnected} ctrls=${s.controllers}`).join("\n") : "none";
+  } catch (e) { $("sessions").textContent = "error: " + e.message; }
+};
+</script>
+</body>
+</html>

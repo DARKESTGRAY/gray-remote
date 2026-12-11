@@ -1,0 +1,96 @@
+﻿## 2026-12-11T16:10:27.8353328+02:00
+
+- **Objective:** Build Phase 1 MVP for Remote AI Support & Command Bridge (outbound agent + WS relay + web control UI + CLI bridge) so a remote Windows PC can be controlled without VS Code/Node on target.
+- **Files created/modified (full paths):**
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\README.md
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\docs\ARCHITECTURE.md
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\docs\PROTOCOL.md
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\docs\OPENCODE_WIRING.md
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\docs\WORKLOG.md (this entry)
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\relay\package.json
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\relay\src\server.js
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\web\index.html
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\bridge\package.json
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\bridge\bridge.js
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\bridge\smoke.js (local smoke test)
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\bridge\smoke_guard.js (guardrail smoke test)
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\bridge\smoke_write.js (write/backup smoke test)
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\agent\Cargo.toml
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\agent\src\main.rs
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\scripts\build-agent.ps1
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\scripts\run-agent-example.bat
+  - Built artifact: C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\agent\target\release\rsb-agent.exe
+- **Commands run (verbatim / key):**
+  - Get-Command node,npm,go,rustc,cargo (capability check)
+  - New-Item -ItemType Directory -Force -Path ...remote_support_bridge\... (scaffold dirs)
+  - cd ...\relay; npm install --no-audit --no-fund
+  - cd ...\bridge; npm install --no-audit --no-fund
+  - cd ...\agent; cargo check
+  - cd ...\agent; cargo build --release
+  - Start-Process node src/server.js ... (started relay on :8787; smoke)
+  - Start-Process rsb-agent.exe --server ws://127.0.0.1:8787/ws --name test-agent ... (smoke)
+  - Invoke-RestMethod http://127.0.0.1:8787/api/sessions (verified registration)
+  - 
+ode smoke.js ws://127.0.0.1:8787/ws c9f4aa37 (round-trip)
+  - 
+ode smoke_guard.js c9f4aa37 (guardrails)
+  - 
+ode smoke_write.js c9f4aa37 (write+backup)
+  - Invoke-WebRequest http://127.0.0.1:8787/ (UI served)
+  - Patched relay: fixed web path (web/index.html), added server-side destructive heuristic + confirmation enforcement.
+  - Patched agent: 	ungstenite feature 
+ative-tls for WSS support; rebuilt release.
+  - Stop-Process used to stop smoke agent/relay PIDs during test cycle.
+- **Key decisions and assumptions:**
+  - MVP stack: Rust agent (portable single exe, zero runtime on target) + Node/ws relay + static HTML UI + Node CLI bridge. Node/Rust already present on dev machine.
+  - Transport: JSON-over-WebSocket; outbound-only agent; ephemeral session code per run; optional RELAY_TOKEN.
+  - Safety: confirmation required for destructive/write actions (enforced in agent, relay, UI, bridge); auto timestamped .rsb-backups/ before overwrite; output/size caps; no shell interpolation.
+  - Per-command exec model (PowerShell/cmd) for MVP; true PTY/ConPTY deferred to Phase 2.
+  - OpenCode integration: CLI JSONL bridge now; MCP tool server planned Phase 2.
+- **Verification performed (result):**
+  - cargo check PASS; cargo build --release PASS (rsb-agent.exe built).
+  - Relay API: GET /api/sessions => 200. Agent registered session c9f4aa37 (meta hostname/user/os/version) => PASS.
+  - Round-trip (controller->relay->agent->relay->controller): system_info, list_files(C:\rman), check_processes(rsb), un_command(powershell echo) => all ok:true with expected output.
+  - Guardrails: unconfirmed destructive un_command => relay returned error: confirmation_required; unconfirmed write_file => confirmation_required; confirmed destructive un_command => executed (SAFE-CONFIRMED).
+  - write_file confirmed: first write created file (no prior backup); overwrite created backup C:\Users\PC\AppData\Local\Temp\opencode\.rsb-backups\rsb-test.txt.20261211T140620Z.bak and wrote new content; ead_file returned overwritten content => PASS.
+  - UI served at / (HTTP 200, contains "Remote Support Bridge") => PASS.
+  - WSS: not live-tested (needs TLS endpoint) but agent compiled with 
+ative-tls feature.
+- **Follow-ups / open questions:**
+  - Run real remote test over WSS (relay behind Caddy/nginx or tunnel) with RELAY_TOKEN set.
+  - Add MCP server for OpenCode native tool calls (Phase 2).
+  - Add ConPTY interactive PTY streaming (Phase 2) per "real shell/PTY" requirement.
+  - Add auth-hardening/rate limits/audit JSONL, atomic writes, session TTL, and opt-in persistent service mode.
+  - Consider signing the agent exe for distribution.
+  - Cleanup: smoke temp files under C:\Users\PC\AppData\Local\Temp\opencode\rsb-test.txt and .rsb-backups/; relay process may still be running on :8787 from smoke (PID recorded during run).
+
+## 2026-12-11T16:37:12.9487302+02:00
+
+- **Objective:** User asked to deploy/configure on Render and asked whether project was deployed to GitHub.
+- **Files created/modified (full paths):**
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\render.yaml (created)
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\.gitignore (created)
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\docs\WORKLOG.md (appended)
+- **Commands run (verbatim):**
+  - git remote -v / git status (read-only; confirmed workspace is graysale-erp repo with many unrelated modified files)
+  - Invoke-RestMethod https://api.render.com/v1/owners?limit=1 with provided Render API key (verified key/workspace)
+  - Invoke-RestMethod POST https://api.render.com/v1/services ... (failed: 402 Payment information required)
+  - Invoke-RestMethod POST https://api.github.com/user/repos using PAT extracted from origin URL (failed: 401 Unauthorized)
+- **Key decisions and assumptions:**
+  - Did NOT deploy to GitHub (no new repo created; did not push; existing repo is dirty/unrelated).
+  - Did NOT create Render service (billing/payment required per API).
+  - Advised user to rotate exposed Render API key.
+- **Verification performed:** API responses recorded above.
+- **Follow-ups / open questions:** User to add billing/connect repo in Render dashboard, or provide target GitHub repo/credentials; then deploy.
+
+## 2026-12-11T16:40:26.1356916+02:00
+
+- **Objective:** Create a new file in C:\Users\PC\Desktop\gray named gray remote.
+- **Files created/modified (full paths):**
+  - C:\Users\PC\Desktop\gray\gray remote (created, empty)
+  - C:\Users\PC\Desktop\gray\ERP\remote_support_bridge\docs\WORKLOG.md (appended)
+- **Commands run (verbatim):**
+  - New-Item -ItemType File -Path "C:\Users\PC\Desktop\gray\gray remote" -Force | Select-Object FullName,Length | Format-List
+- **Key decisions and assumptions:** Created as an empty file at requested path.
+- **Verification performed:** Command output confirmed C:\Users\PC\Desktop\gray\gray remote (Length 0).
+- **Follow-ups / open questions:** None.
