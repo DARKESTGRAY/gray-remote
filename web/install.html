@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gray Remote client setup</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: #20252b;
+      background: #f5f7f9;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { background: #fff; border-bottom: 1px solid #dce1e6; padding: 18px max(20px, calc((100% - 900px) / 2)); }
+    header a { color: #20252b; font-weight: 650; text-decoration: none; }
+    main { max-width: 900px; margin: 40px auto; padding: 0 20px; }
+    .panel { background: #fff; border: 1px solid #dce1e6; border-radius: 10px; padding: 28px; }
+    h1 { margin: 0 0 10px; font-size: clamp(25px, 4vw, 34px); line-height: 1.2; }
+    h2 { margin: 24px 0 8px; font-size: 18px; }
+    p, li { color: #4d5863; }
+    .notice { border-left: 4px solid #b7791f; background: #fff8eb; padding: 12px 14px; color: #553b14; }
+    .download { display: inline-block; margin: 12px 0; padding: 12px 18px; border-radius: 6px; background: #1f2933; color: #fff; text-decoration: none; font-weight: 650; }
+    code { background: #f0f2f4; border-radius: 3px; padding: 2px 5px; }
+    .small { font-size: 13px; }
+    @media (max-width: 600px) { main { margin: 20px auto; } .panel { padding: 20px; } }
+  </style>
+</head>
+<body>
+  <header><a href="/">Gray Remote Support</a></header>
+  <main>
+    <article class="panel">
+      <h1>Connect this PC for remote support</h1>
+      <p>Download the Bash launcher, review it, then choose when to run it. Downloading this file does not run it.</p>
+      <div class="notice">
+        <strong>What this does:</strong> after you run the script and approve its prompt, it downloads and verifies
+        the Gray Remote agent, then connects this PC to the support dashboard. The support operator can inspect
+        this PC and run commands. Do not continue unless you requested this support and trust the operator.
+      </div>
+      <a class="download" href="/downloads/connect-agent.sh" download="connect-agent.sh">Download Bash launcher</a>
+      <h2>Requirements</h2>
+      <ul>
+        <li>Windows 10 or 11 with Git Bash installed. Bash is not included with Windows by default.</li>
+        <li>Internet access to the Gray Remote relay over secure WebSocket (WSS).</li>
+      </ul>
+      <h2>Run it when ready</h2>
+      <ol>
+        <li>Open Git Bash in the folder where you downloaded the file.</li>
+        <li>Run <code>bash ./connect-agent.sh</code> and read the consent prompt before answering yes.</li>
+        <li>The agent window is minimized, not hidden. This does not install an auto-start task or Windows service.</li>
+        <li>To disconnect later, run <code>bash ./connect-agent.sh --stop</code> in Git Bash.</li>
+      </ol>
+      <p class="small">The dashboard identifies the PC by its Windows computer name. Logs and its stable routing ID are kept in your local application data folder.</p>
+      <p><a href="/">Return to the dashboard</a></p>
+    </article>
+  </main>
+</body>
+</html>

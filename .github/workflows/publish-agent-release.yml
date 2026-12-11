@@ -1,0 +1,36 @@
+name: Publish Windows agent release
+
+on:
+  push:
+    tags:
+      - "agent-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Windows agent and checksum
+        shell: pwsh
+        run: |
+          cargo build --manifest-path agent/Cargo.toml --release
+          $agentPath = "agent/target/release/rsb-agent.exe"
+          $hash = (Get-FileHash -LiteralPath $agentPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath "rsb-agent.exe.sha256" -Value $hash -NoNewline -Encoding ascii
+
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh release create "$env:GITHUB_REF_NAME" `
+            "agent/target/release/rsb-agent.exe" `
+            "rsb-agent.exe.sha256" `
+            --repo "$env:GITHUB_REPOSITORY" `
+            --title "$env:GITHUB_REF_NAME" `
+            --generate-notes `
+            --verify-tag

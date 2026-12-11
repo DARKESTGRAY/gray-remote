@@ -9,6 +9,7 @@
     *{box-sizing:border-box} body{margin:0;font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--fg)}
     header{padding:12px 16px;border-bottom:1px solid var(--line);background:#fff;display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
     header h1{font-size:15px;margin:0;font-weight:600} header .sub{color:var(--muted);font-size:12px}
+    header .install-link{margin-left:auto;color:var(--fg);font-size:12px}
     main{display:grid;grid-template-columns:320px 1fr;min-height:calc(100vh - 46px)}
     aside{border-right:1px solid var(--line);background:#fff;padding:12px}
     section{padding:12px}
@@ -38,6 +39,7 @@
 <header>
   <h1>Remote Support Bridge</h1>
   <span class="sub">Control dashboard — you send commands, agent executes on target terminal</span>
+  <a class="install-link" href="/install">Client download</a>
   <span id="conn" class="sub" style="margin-left:auto"><span class="status off" id="connDot"></span><span id="connText">disconnected</span></span>
 </header>
 <main>
