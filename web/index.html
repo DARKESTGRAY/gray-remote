@@ -211,11 +211,20 @@ $("btnSend").onclick = () => {
 
 function isDestructive(cmd) {
   const s = (cmd || "").toLowerCase();
-  const pats = [" del ", "del ", "erase ", "remove-item", "rm ", "rmdir", "rd ", "format", "reg ", "regedit",
-    "stop-service", "restart-service", "set-service", "sc stop", "sc delete", "taskkill", "shutdown", "reboot",
-    "diskpart", "bcdedit", "schtasks /delete", "net user", "net localgroup", "icacls", "takeown", "attrib ",
-    ">", "out-file", "set-content", "add-content", "move-item", "copy-item", "ren ", "rename-item"];
-  return pats.some(p => s.includes(p));
+  const patterns = [
+    /\bdel\b/,/\berase\b/,/\bremove-item\b/,/\brm\b/,/\brmdir\b/,/\brd\b/,
+    /\bformat-volume\b/,/\bclear-disk\b/,/\binitialize-disk\b/,/\bformat\s+[a-z]:/i,
+    /\breg\s+(add|delete|import)\b/,/\bregedit\b/,
+    /\bstop-service\b/,/\brestart-service\b/,/\bset-service\b/,/\bsc\s+(stop|delete|config)\b/,
+    /\btaskkill\b/,/\bstop-process\b/,/\bshutdown\b/,/\brestart-computer\b/,/\bstop-computer\b/,
+    /\bdiskpart\b/,/\bbcdedit\b/,
+    /\bdisable-\w+/,/\benable-\w+/,/\bnew-localuser\b/,/\bremove-localuser\b/,/\bset-localuser\b/,
+    /\bnet\s+(user|localgroup|share)\b/,/\bicacls\b/,/\btakeown\b/,/\battrib\b/,
+    /\bset-content\b/,/\bout-file\b/,/\badd-content\b/,/\bclear-content\b/,/\bset-itemproperty\b/,/\bnew-itemproperty\b/,
+    /\bmove-item\b/,/\bcopy-item\b/,/\brename-item\b/,/\bren\s+\S/,/\bnew-item\b/,/\bmkdir\b/,/\bmd\s+\S/,
+    /\s>>?\s/,/\bremove-partition\b/,/\bremove-physicaldisk\b/
+  ];
+  return patterns.some(r => r.test(s));
 }
 
 loadSettings();

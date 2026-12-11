@@ -91,7 +91,7 @@ wss.on("connection", (ws) => {
       ws._lobby = true;
       lobbies.add(ws);
       send(ws, { type: "lobby_joined", sessions: [...sessions.entries()].map(([id, ss]) => sessionSummary(id, ss)), ts: now() });
-      console.log('[ctrl] joined lobby');
+      console.log(`[ctrl] joined lobby`);
       ws.on('message', (buf) => {
         const msg = safeJson(buf.toString());
         if (!msg) return;
@@ -99,14 +99,14 @@ wss.on("connection", (ws) => {
           send(ws, { type: 'sessions', sessions: [...sessions.entries()].map(([id, ss]) => sessionSummary(id, ss)), ts: now() });
         }
       });
-      ws.on('close', () => { lobbies.delete(ws); console.log('[ctrl] left lobby'); });
+      ws.on('close', () => { lobbies.delete(ws); console.log(`[ctrl] left lobby`); });
       return;
     }
     session = ensureSession(sessionId);
     session.controllers.add(ws);
     ws._sessionId = sessionId;
     send(ws, { type: "controller_joined", sessionId, agentOnline: !!(session.agent && session.agent.readyState === WebSocket.OPEN), meta: session.meta, ts: now() });
-    console.log([ctrl] joined session=);
+    console.log(`[ctrl] joined session=${sessionId}`);
   }
 
   ws.on("message", (buf) => {
@@ -134,7 +134,20 @@ wss.on("connection", (ws) => {
       if (msg.type === "command_request") {
         const action = String(msg.action || "");
         const cmd = String(msg.command || "").toLowerCase();
-        const heuristic = [" del ","erase ","remove-item"," rm ","rmdir"," rd ","format","reg add","reg delete","regedit","stop-service","restart-service","set-service","sc stop","sc delete","taskkill","shutdown","reboot","diskpart","bcdedit","net user","net localgroup","icacls","takeown","set-content","out-file","add-content","clear-content","move-item","copy-item","rename-item"," ren ",">"].some(p => (" " + cmd + " ").includes(p) || cmd.includes(p));
+        const destructivePatterns = [
+          /\bdel\b/,/\berase\b/,/\bremove-item\b/,/\brm\b/,/\brmdir\b/,/\brd\b/,
+          /\bformat-volume\b/,/\bclear-disk\b/,/\binitialize-disk\b/,/\bformat\s+[a-z]:/i,
+          /\breg\s+(add|delete|import)\b/,/\bregedit\b/,
+          /\bstop-service\b/,/\brestart-service\b/,/\bset-service\b/,/\bsc\s+(stop|delete|config)\b/,
+          /\btaskkill\b/,/\bstop-process\b/,/\bshutdown\b/,/\brestart-computer\b/,/\bstop-computer\b/,
+          /\bdiskpart\b/,/\bbcdedit\b/,
+          /\bdisable-\w+/,/\benable-\w+/,/\bnew-localuser\b/,/\bremove-localuser\b/,/\bset-localuser\b/,
+          /\bnet\s+(user|localgroup|share)\b/,/\bicacls\b/,/\btakeown\b/,/\battrib\b/,
+          /\bset-content\b/,/\bout-file\b/,/\badd-content\b/,/\bclear-content\b/,/\bset-itemproperty\b/,/\bnew-itemproperty\b/,
+          /\bmove-item\b/,/\bcopy-item\b/,/\brename-item\b/,/\bren\s+\S/,/\bnew-item\b/,/\bmkdir\b/,/\bmd\s+\S/,
+          /\bremove-partition\b/,/\bremove-physicaldisk\b/
+        ];
+        const heuristic = destructivePatterns.some(r => r.test(cmd));
         const destructive = !!msg.destructive || action === "write_file" || (action === "run_command" && heuristic);
         const confirmed = !!msg.confirmed;
         if (destructive && !confirmed) {
@@ -171,6 +184,7 @@ server.listen(PORT, () => {
   console.log(`ws agent:      ws://localhost:${PORT}/ws?role=agent&session=<optional>`);
   console.log(`ws controller: ws://localhost:${PORT}/ws?role=controller&session=<id>${TOKEN?"&token=***":""}`);
 });
+
 
 
 

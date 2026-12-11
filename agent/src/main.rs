@@ -39,16 +39,26 @@ struct CommandResult {
 fn ts() -> String { Utc::now().to_rfc3339() }
 
 fn is_destructive_command(cmd: &str) -> bool {
-    let s = format!(" {} ", cmd.to_lowercase());
+    let s = cmd.to_lowercase();
     let pats = [
-        " del ", " erase ", " remove-item ", " rm ", " rmdir ", " rd ", " format ",
-        " reg add", " reg delete", " regedit", " stop-service", " restart-service", " set-service",
-        " sc stop", " sc delete", " taskkill", " shutdown", " reboot", " diskpart", " bcdedit",
-        " disable-", " enable-", " new-localuser", " remove-localuser", " net user ", " net localgroup ",
-        " icacls ", " takeown ", " set-content", " out-file", " add-content", " clear-content",
-        " move-item", " copy-item", " rename-item", " ren ", ">", ">>",
+        "del ", "del.exe", "erase ", "remove-item", " rm ", "rmdir", " rd ",
+        "format-volume", "clear-disk", "initialize-disk",
+        "reg add", "reg delete", "reg import", "regedit",
+        "stop-service", "restart-service", "set-service", "sc stop", "sc delete", "sc config",
+        "taskkill", "stop-process", "shutdown", "restart-computer", "stop-computer",
+        "diskpart", "bcdedit",
+        "disable-", "enable-", "new-localuser", "remove-localuser", "set-localuser",
+        "net user", "net localgroup", "net share", "icacls", "takeown", "attrib ",
+        "set-content", "out-file", "add-content", "clear-content", "set-itemproperty", "new-itemproperty",
+        "move-item", "copy-item", "rename-item", " ren ", "new-item", "mkdir", " md ",
+        "remove-partition", "remove-physicaldisk",
     ];
-    pats.iter().any(|p| s.contains(p))
+    if pats.iter().any(|p| s.contains(p)) { return true; }
+    // '>' redirection is destructive, but avoid flagging common harmless cases badly? keep simple:
+    if s.contains(" >") || s.contains(">>") { return true; }
+    // format X: (drive format) is destructive
+    if s.contains("format ") && s.chars().any(|c| c == ':') { return true; }
+    false
 }
 
 fn backup_file(path: &Path) -> Result<Option<String>, String> {
