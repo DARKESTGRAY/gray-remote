@@ -133,27 +133,12 @@ wss.on("connection", (ws) => {
       // enforce confirmation for destructive actions at relay layer too (defense in depth)
       if (msg.type === "command_request") {
         const action = String(msg.action || "");
-        const cmd = String(msg.command || "").toLowerCase();
-        const destructivePatterns = [
-          /\bdel\b/,/\berase\b/,/\bremove-item\b/,/\brm\b/,/\brmdir\b/,/\brd\b/,
-          /\bformat-volume\b/,/\bclear-disk\b/,/\binitialize-disk\b/,/\bformat\s+[a-z]:/i,
-          /\breg\s+(add|delete|import)\b/,/\bregedit\b/,
-          /\bstop-service\b/,/\brestart-service\b/,/\bset-service\b/,/\bsc\s+(stop|delete|config)\b/,
-          /\btaskkill\b/,/\bstop-process\b/,/\bshutdown\b/,/\brestart-computer\b/,/\bstop-computer\b/,
-          /\bdiskpart\b/,/\bbcdedit\b/,
-          /\bdisable-\w+/,/\benable-\w+/,/\bnew-localuser\b/,/\bremove-localuser\b/,/\bset-localuser\b/,
-          /\bnet\s+(user|localgroup|share)\b/,/\bicacls\b/,/\btakeown\b/,/\battrib\b/,
-          /\bset-content\b/,/\bout-file\b/,/\badd-content\b/,/\bclear-content\b/,/\bset-itemproperty\b/,/\bnew-itemproperty\b/,
-          /\bmove-item\b/,/\bcopy-item\b/,/\brename-item\b/,/\bren\s+\S/,/\bnew-item\b/,/\bmkdir\b/,/\bmd\s+\S/,
-          /\bremove-partition\b/,/\bremove-physicaldisk\b/
-        ];
-        const heuristic = destructivePatterns.some(r => r.test(cmd));
-        const destructive = !!msg.destructive || action === "write_file" || (action === "run_command" && heuristic);
+        const destructive = !!msg.destructive || action === "write_file";
         const confirmed = !!msg.confirmed;
         if (destructive && !confirmed) {
           return send(ws, { type: "error", error: "confirmation_required", id: msg.id, sessionId: ws._sessionId, reason: "destructive_requires_confirmation" });
         }
-        msg.destructive = destructive;
+        // agent performs its own destructive-command heuristic as final guard
         msg.relay = { receivedAt: now() };
       }
       send(s.agent, { ...msg, sessionId: ws._sessionId });
