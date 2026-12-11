@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 import WebSocket from "ws";
 import readline from "node:readline";
 
